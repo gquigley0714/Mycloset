@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digital Closet & Outfit Builder</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --accent: #3498db;
+            --bg: #f4f7f6;
+        }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--bg); }
+        nav { background: var(--primary); padding: 1rem; display: flex; justify-content: center; gap: 20px; }
+        nav button { background: none; border: 1px solid white; color: white; padding: 8px 16px; cursor: pointer; border-radius: 4px; }
+        
+        .page { display: none; padding: 20px; max-width: 1200px; margin: auto; }
+        .active { display: block; }
+
+        /* Closet Grid */
+        .category-sec { margin-bottom: 30px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 15px; }
+        .item-card { background: white; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; text-align: center; }
+        .item-card img { width: 100%; height: 120px; object-fit: cover; }
+
+        /* Canvas Area */
+        #canvas { width: 100%; height: 500px; background: white; border: 2px dashed #ccc; position: relative; overflow: hidden; margin-top: 10px; }
+        .canvas-item { position: absolute; cursor: move; width: 150px; }
+        
+        .controls { background: white; padding: 15px; border-radius: 8px; margin-bottom: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+    </style>
+</head>
+<body>
+
+<nav>
+    <button onclick="showPage('closet')">My Closet</button>
+    <button onclick="showPage('designer')">Outfit Builder</button>
+    <button onclick="showPage('fits')">The Fits</button>
+</nav>
+
+<div id="closet" class="page active">
+    <h1>My Closet Vault</h1>
+    <div class="controls">
+        <input type="file" id="imageInput" accept="image/*">
+        <select id="categorySelect">
+            <option value="T-Shirt">T-Shirt</option>
+            <option value="Pants">Pants</option>
+            <option value="Shoes">Shoes</option>
+            <option value="Jacket">Jacket</option>
+        </select>
+        <button onclick="uploadItem()">Add to Closet</button>
+    </div>
+    <div id="closetDisplay"></div>
+</div>
+
+<div id="designer" class="page">
+    <h1>Designer</h1>
+    <p>Click items from your closet to add them to the canvas. Drag to arrange.</p>
+    <div id="canvas"></div>
+    <button onclick="saveOutfit()" style="margin-top:10px; padding: 10px 20px; background: green; color: white; border: none;">Save to "The Fits"</button>
+</div>
+
+<div id="fits" class="page">
+    <h1>The Fits Vault</h1>
+    <div id="fitsDisplay" class="grid"></div>
+</div>
+
+<script>
+    let closet = JSON.parse(localStorage.getItem('myCloset')) || [];
+    let savedFits = JSON.parse(localStorage.getItem('myFits')) || [];
+
+    function showPage(pageId) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.getElementById(pageId).classList.add('active');
+        if(pageId === 'closet') renderCloset();
+        if(pageId === 'designer') prepDesigner();
+    }
+
+    function uploadItem() {
+        const file = document.getElementById('imageInput').files[0];
+        const cat = document.getElementById('categorySelect').value;
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            closet.push({ id: Date.now(), src: e.target.result, category: cat });
+            localStorage.setItem('myCloset', JSON.stringify(closet));
+            renderCloset();
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function renderCloset() {
+        const display = document.getElementById('closetDisplay');
+        display.innerHTML = '';
+        const categories = [...new Set(closet.map(i => i.category))];
+
+        categories.forEach(cat => {
+            const sec = document.createElement('div');
+            sec.className = 'category-sec';
+            sec.innerHTML = `<h3>${cat}</h3><div class="grid" id="grid-${cat}"></div>`;
+            display.appendChild(sec);
+
+            closet.filter(i => i.category === cat).forEach(item => {
+                const itemEl = document.createElement('div');
+                itemEl.className = 'item-card';
+                itemEl.innerHTML = `<img src="${item.src}"><button onclick="addToCanvas('${item.id}')">Select</button>`;
+                document.getElementById(`grid-${cat}`).appendChild(itemEl);
+            });
+        });
+    }
+
+    function addToCanvas(id) {
+        const item = closet.find(i => i.id == id);
+        const img = document.createElement('img');
+        img.src = item.src;
+        img.className = 'canvas-item';
+        img.style.left = '50px';
+        img.style.top = '50px';
+        
+        // Simple Drag Logic
+        img.onmousedown = function(e) {
+            let shiftX = e.clientX - img.getBoundingClientRect().left;
+            let shiftY = e.clientY - img.getBoundingClientRect().top;
+            function moveAt(pageX, pageY) {
+                img.style.left = pageX - shiftX + 'px';
+                img.style.top = pageY - shiftY + 'px';
+            }
+            function onMouseMove(e) { moveAt(e.pageX, e.pageY); }
+            document.addEventListener('mousemove', onMouseMove);
+            img.onmouseup = function() { document.removeEventListener('mousemove', onMouseMove); };
+        };
+        document.getElementById('canvas').appendChild(img);
+    }
+
+    function saveOutfit() {
+        const canvas = document.getElementById('canvas');
+        // In a real app, we'd use html2canvas here. For now, we'll save the HTML state.
+        savedFits.push(canvas.innerHTML);
+        localStorage.setItem('myFits', JSON.stringify(savedFits));
+        alert("Outfit saved to The Fits!");
+        renderFits();
+    }
+
+    function renderFits() {
+        const display = document.getElementById('fitsDisplay');
+        display.innerHTML = '';
+        savedFits.forEach(fit => {
+            const div = document.createElement('div');
+            div.className = 'item-card';
+            div.style.height = '200px';
+            div.style.position = 'relative';
+            div.innerHTML = fit;
+            // Scale down the preview
+            div.querySelectorAll('img').forEach(img => img.style.width = '50px');
+            display.appendChild(div);
+        });
+    }
+
+    renderCloset();
+    renderFits();
+</script>
+
+</body>
+</html>
